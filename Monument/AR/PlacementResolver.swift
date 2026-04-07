@@ -61,6 +61,27 @@ final class PlacementResolver {
 			occupied: occupied
 		)?.index
 	}
+	
+	/// Returns the block hit and its face normal as a GridIndex direction
+	func resolveBlockHitWithNormal(occupied: Set<GridIndex>) -> (index: GridIndex, normal: GridIndex)? {
+		guard let arView, let origin = gridOrigin else { return nil }
+		let center = crosshairPoint(in: arView)
+		guard let ray = arView.ray(through: center) else { return nil }
+		let localRayOrigin = GridAnchor.worldToLocal(ray.origin, origin: origin)
+		let localRayDirection = simd_normalize(GridAnchor.orientation.inverse.act(ray.direction))
+		guard let hit = nearestBlockHit(
+			localRayOrigin: localRayOrigin,
+			localRayDirection: localRayDirection,
+			occupied: occupied
+		) else { return nil }
+		
+		let normalIndex = GridIndex(
+			x: Int(hit.normal.x.rounded()),
+			y: Int(hit.normal.y.rounded()),
+			z: Int(hit.normal.z.rounded())
+		)
+		return (index: hit.index, normal: normalIndex)
+	}
 
 	private func crosshairPoint(in arView: ARView) -> CGPoint {
 		let insets = arView.safeAreaInsets

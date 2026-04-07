@@ -20,11 +20,8 @@ enum CubeFactory {
 		return cube
 	}
 
-	static func makePlacementPreviewCube(color: UIColor = .white) -> ModelEntity {
-		var material = SimpleMaterial()
-		material.color = .init(tint: .white.withAlphaComponent(0.7))
-		material.roughness = 0.1
-		material.metallic = 0
+	static func makePlacementPreviewCube() -> ModelEntity {
+		let material = SimpleMaterial(color: .white, roughness: 0.1, isMetallic: false)
 		return ModelEntity(mesh: cubeMesh, materials: [material])
 	}
 

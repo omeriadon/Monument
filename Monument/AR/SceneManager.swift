@@ -29,40 +29,10 @@ enum BlockToolMode: String, CaseIterable, Identifiable {
 	}
 }
 
-/// Tracks line-draw stroke state for constrained block placement/deletion
-struct LineStroke {
-	var firstIndex: GridIndex?
-	var direction: GridIndex?
-	var placedIndices: [GridIndex] = []
-	
-	mutating func reset() {
-		firstIndex = nil
-		direction = nil
-		placedIndices = []
-	}
-	
-	func canExtend(to index: GridIndex) -> Bool {
-		guard let dir = direction, let last = placedIndices.last else { return true }
-		let delta = GridIndex(x: index.x - last.x, y: index.y - last.y, z: index.z - last.z)
-		let isForward = delta.x == dir.x && delta.y == dir.y && delta.z == dir.z
-		let isBackward = delta.x == -dir.x && delta.y == -dir.y && delta.z == -dir.z
-		return isForward || isBackward
-	}
-	
-	static func calculateDirection(from a: GridIndex, to b: GridIndex) -> GridIndex? {
-		let dx = b.x - a.x
-		let dy = b.y - a.y
-		let dz = b.z - a.z
-		let absDx = abs(dx), absDy = abs(dy), absDz = abs(dz)
-		if absDx >= absDy && absDx >= absDz && dx != 0 {
-			return GridIndex(x: dx > 0 ? 1 : -1, y: 0, z: 0)
-		} else if absDy >= absDx && absDy >= absDz && dy != 0 {
-			return GridIndex(x: 0, y: dy > 0 ? 1 : -1, z: 0)
-		} else if dz != 0 {
-			return GridIndex(x: 0, y: 0, z: dz > 0 ? 1 : -1)
-		}
-		return nil
-	}
+/// Represents a selected face for extension operations
+struct SelectedFace {
+	let blockIndex: GridIndex
+	let direction: GridIndex  // Normal direction of the face (e.g., (1,0,0) for +X face)
 }
 
 @Observable
@@ -71,7 +41,6 @@ final class SceneManager {
 	private let placementResolver = PlacementResolver()
 	private let baseBlockColor = UIColor(white: 0.85, alpha: 1.0)
 	private let selectedBlockColor = UIColor(red: 0.88, green: 0.58, blue: 0.58, alpha: 1.0)
-	private let placementPreviewColor = UIColor.white
 
 	private var gridOrigin: SIMD3<Float>?
 	private var trackedPlaneIdentifier: UUID?
@@ -80,10 +49,11 @@ final class SceneManager {
 	private var blockEntitiesByIndex: [GridIndex: ModelEntity] = [:]
 	private var selectedBlockIndex: GridIndex?
 	private var placementPreviewEntity: ModelEntity?
+	private var extendPreviewEntities: [ModelEntity] = []
 
 	private var occupiedBlocks: Set<GridIndex> = []
 	private var currentTarget: PlacementTarget?
-	private var lineStroke = LineStroke()
+	private var selectedFace: SelectedFace?
 	
 	var toolMode: BlockToolMode = .add
 	var isSessionReady = false
@@ -173,74 +143,6 @@ final class SceneManager {
 			deleteSelectedBlock()
 		}
 	}
-	
-	// MARK: - Line Draw Actions
-	
-	func startLineStroke() {
-		lineStroke.reset()
-	}
-	
-	func continueLineStroke() {
-		switch toolMode {
-		case .add:
-			lineAddBlock()
-		case .delete:
-			lineDeleteBlock()
-		}
-	}
-	
-	func endLineStroke() {
-		lineStroke.reset()
-	}
-	
-	private func lineAddBlock() {
-		guard sceneAnchor != nil else { return }
-		
-		var targetIndex: GridIndex?
-		
-		if let target = currentTarget, !occupiedBlocks.contains(target.index) {
-			if lineStroke.firstIndex == nil {
-				targetIndex = target.index
-			} else if lineStroke.direction == nil {
-				targetIndex = target.index
-			} else if lineStroke.canExtend(to: target.index) {
-				targetIndex = target.index
-			}
-		} else if let dir = lineStroke.direction, let last = lineStroke.placedIndices.last {
-			let nextIndex = GridIndex(x: last.x + dir.x, y: last.y + dir.y, z: last.z + dir.z)
-			if !occupiedBlocks.contains(nextIndex) {
-				targetIndex = nextIndex
-			}
-		}
-		
-		guard let index = targetIndex else { return }
-		
-		occupiedBlocks.insert(index)
-		let cube = CubeFactory.makeCube(color: baseBlockColor)
-		cube.position = GridAnchor.centerLocal(for: index)
-		blocksRoot.addChild(cube)
-		blockEntitiesByIndex[index] = cube
-		
-		if lineStroke.firstIndex == nil {
-			lineStroke.firstIndex = index
-		} else if lineStroke.direction == nil, let first = lineStroke.placedIndices.first {
-			lineStroke.direction = LineStroke.calculateDirection(from: first, to: index)
-		}
-		lineStroke.placedIndices.append(index)
-		
-		updateAimState()
-	}
-	
-	private func lineDeleteBlock() {
-		guard let hoveredBlock = placementResolver.resolveHoveredBlock(occupied: occupiedBlocks) else { return }
-		guard let cube = blockEntitiesByIndex[hoveredBlock] else { return }
-		
-		cube.removeFromParent()
-		blockEntitiesByIndex.removeValue(forKey: hoveredBlock)
-		occupiedBlocks.remove(hoveredBlock)
-		
-		updateAimState()
-	}
 
 	func placeBlockAtCrosshair() {
 		guard sceneAnchor != nil else { return }
@@ -267,6 +169,134 @@ final class SceneManager {
 		self.selectedBlockIndex = nil
 		updateAimState()
 	}
+	
+	// MARK: - Face Extension
+	
+	/// Selects the face at the crosshair for extension. Returns true if a face was selected.
+	@discardableResult
+	func selectFaceAtCrosshair() -> Bool {
+		guard let hit = placementResolver.resolveBlockHitWithNormal(occupied: occupiedBlocks) else {
+			return false
+		}
+		selectedFace = SelectedFace(blockIndex: hit.index, direction: hit.normal)
+		return true
+	}
+	
+	/// Erases the block at crosshair immediately (for drag-to-erase)
+	func eraseBlockAtCrosshair() {
+		guard let hoveredBlock = placementResolver.resolveHoveredBlock(occupied: occupiedBlocks) else { return }
+		guard let cube = blockEntitiesByIndex[hoveredBlock] else { return }
+		
+		cube.removeFromParent()
+		blockEntitiesByIndex.removeValue(forKey: hoveredBlock)
+		occupiedBlocks.remove(hoveredBlock)
+	}
+	
+	func clearSelectedFace() {
+		selectedFace = nil
+		clearExtendPreview()
+	}
+	
+	func updateExtendPreview(count: Int, delete: Bool) {
+		guard let face = selectedFace, let anchor = sceneAnchor else {
+			clearExtendPreview()
+			return
+		}
+		
+		// Remove existing preview entities beyond what we need
+		while !extendPreviewEntities.isEmpty && extendPreviewEntities.count > count {
+			extendPreviewEntities.removeLast().removeFromParent()
+		}
+
+		// Add more preview entities if needed
+		while extendPreviewEntities.count < count {
+			let preview = CubeFactory.makePlacementPreviewCube()
+			anchor.addChild(preview)
+			extendPreviewEntities.append(preview)
+		}
+		
+		// Position all preview entities
+		if delete {
+			var current = face.blockIndex
+			for i in 0..<count {
+				extendPreviewEntities[i].position = GridAnchor.centerLocal(for: current)
+				extendPreviewEntities[i].isEnabled = true
+				current = GridIndex(
+					x: current.x + face.direction.x,
+					y: current.y + face.direction.y,
+					z: current.z + face.direction.z
+				)
+			}
+		} else {
+			var current = GridIndex(
+				x: face.blockIndex.x + face.direction.x,
+				y: face.blockIndex.y + face.direction.y,
+				z: face.blockIndex.z + face.direction.z
+			)
+			for i in 0..<count {
+				guard i < extendPreviewEntities.count else { break }
+				extendPreviewEntities[i].position = GridAnchor.centerLocal(for: current)
+				extendPreviewEntities[i].isEnabled = true
+				current = GridIndex(
+					x: current.x + face.direction.x,
+					y: current.y + face.direction.y,
+					z: current.z + face.direction.z
+				)
+			}
+		}
+	}
+	
+	private func clearExtendPreview() {
+		for entity in extendPreviewEntities {
+			entity.removeFromParent()
+		}
+		extendPreviewEntities.removeAll()
+	}
+	
+	func extendFromSelectedFace(count: Int, delete: Bool) {
+		guard let face = selectedFace else { return }
+		
+		clearExtendPreview()
+		
+		if delete {
+			var current = face.blockIndex
+			for _ in 0..<count {
+				if let cube = blockEntitiesByIndex[current] {
+					cube.removeFromParent()
+					blockEntitiesByIndex.removeValue(forKey: current)
+					occupiedBlocks.remove(current)
+				}
+				current = GridIndex(
+					x: current.x + face.direction.x,
+					y: current.y + face.direction.y,
+					z: current.z + face.direction.z
+				)
+			}
+		} else {
+			var current = GridIndex(
+				x: face.blockIndex.x + face.direction.x,
+				y: face.blockIndex.y + face.direction.y,
+				z: face.blockIndex.z + face.direction.z
+			)
+			for _ in 0..<count {
+				if !occupiedBlocks.contains(current) {
+					occupiedBlocks.insert(current)
+					let cube = CubeFactory.makeCube(color: baseBlockColor)
+					cube.position = GridAnchor.centerLocal(for: current)
+					blocksRoot.addChild(cube)
+					blockEntitiesByIndex[current] = cube
+				}
+				current = GridIndex(
+					x: current.x + face.direction.x,
+					y: current.y + face.direction.y,
+					z: current.z + face.direction.z
+				)
+			}
+		}
+		
+		selectedBlockIndex = nil
+		updateAimState()
+	}
 
 	func teardown() {
 		selectedBlockIndex = nil
@@ -279,7 +309,7 @@ final class SceneManager {
 		placementPreviewEntity = nil
 		isSessionReady = false
 		loadingMessage = "Preparing AR..."
-		lineStroke.reset()
+		selectedFace = nil
 
 		if let sceneAnchor {
 			sceneAnchor.removeFromParent()
@@ -323,7 +353,7 @@ final class SceneManager {
 
 	private func ensurePlacementPreview() -> ModelEntity {
 		if let placementPreviewEntity { return placementPreviewEntity }
-		let preview = CubeFactory.makePlacementPreviewCube(color: placementPreviewColor)
+		let preview = CubeFactory.makePlacementPreviewCube()
 		preview.isEnabled = false
 		sceneAnchor?.addChild(preview)
 		placementPreviewEntity = preview
