@@ -1,0 +1,34 @@
+//
+//  CubeFactory.swift
+//  Monument
+//
+//  Created by Adon Omeri on 7/4/2026.
+//
+
+import RealityKit
+import UIKit
+
+enum CubeFactory {
+	private static let cubeMesh = MeshResource.generateBox(
+		size: GridAnchor.cubeSize,
+		cornerRadius: GridAnchor.cubeSize * 0.08
+	)
+
+	static func makeCube(color: UIColor = UIColor(white: 0.95, alpha: 1)) -> ModelEntity {
+		let cube = ModelEntity(mesh: cubeMesh, materials: [cubeMaterial(color: color)])
+		cube.generateCollisionShapes(recursive: false)
+		return cube
+	}
+
+	static func makePlacementPreviewCube(color: UIColor = UIColor(white: 0.98, alpha: 0.6)) -> ModelEntity {
+		ModelEntity(mesh: cubeMesh, materials: [cubeMaterial(color: color)])
+	}
+
+	private static func cubeMaterial(color: UIColor) -> SimpleMaterial {
+		SimpleMaterial(color: color, roughness: 0.32, isMetallic: false)
+	}
+
+	static func applyCubeColor(_ cube: ModelEntity, color: UIColor) {
+		cube.model?.materials = [cubeMaterial(color: color)]
+	}
+}
