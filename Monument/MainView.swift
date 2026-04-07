@@ -49,7 +49,7 @@ struct MainView: View {
 		}
 		.scrollDisabled(true)
 		.ignoresSafeArea()
-		.safeAreaBar(edge: .bottom, alignment: .center, spacing: 10) {
+		.safeAreaInset(edge: .bottom, alignment: .center, spacing: 10) {
 			HStack(alignment: .center, spacing: 20) {
 				Button {
 					isDeleteMode.toggle()
