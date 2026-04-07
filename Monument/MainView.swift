@@ -12,100 +12,125 @@ import SwiftUI
 struct MainView: View {
 	@State private var sceneManager = SceneManager()
 	@State private var showARView = false
-	@State private var toolMode: BlockToolMode = .add
+	@State private var isDeleteMode = false
+	@State private var isLinePressing = false
 
 	var body: some View {
-		ZStack(alignment: .center) {
-			if showARView {
-				ARContainer(sceneManager: sceneManager)
-					.ignoresSafeArea()
-			} else {
-				Color.black.ignoresSafeArea()
-			}
-
-			if !sceneManager.isSessionReady {
-				VStack(spacing: 14) {
-					ProgressView()
-						.progressViewStyle(.circular)
-						.tint(.white)
-					Text(sceneManager.loadingMessage)
-						.foregroundStyle(.white.opacity(0.9))
-						.font(.footnote)
+		ScrollView {
+			ZStack(alignment: .center) {
+				if showARView {
+					ARContainer(sceneManager: sceneManager)
+						.ignoresSafeArea()
+				} else {
+					Color.black.ignoresSafeArea()
 				}
-				.padding(.horizontal, 18)
-				.padding(.vertical, 14)
-				.background(.black.opacity(0.5))
-				.clipShape(RoundedRectangle(cornerRadius: 12))
+
+				if !sceneManager.isSessionReady {
+					VStack(spacing: 14) {
+						ProgressView()
+							.progressViewStyle(.circular)
+							.tint(.white)
+						Text(sceneManager.loadingMessage)
+							.foregroundStyle(.white.opacity(0.9))
+							.font(.footnote)
+					}
+					.padding(.horizontal, 18)
+					.padding(.vertical, 14)
+					.background(.ultraThinMaterial)
+					.clipShape(RoundedRectangle(cornerRadius: 12))
+				}
+
+				Image(systemName: "scope")
+					.resizable()
+					.foregroundStyle(.white)
+					.frame(width: 20, height: 20)
 			}
-
-			Circle()
-				.strokeBorder(.white.opacity(0.85), lineWidth: 1)
-				.frame(width: 20, height: 20)
-
-			VStack {
+			.containerRelativeFrame([.horizontal, .vertical])
+		}
+		.scrollDisabled(true)
+		.ignoresSafeArea()
+		.safeAreaBar(edge: .bottom, alignment: .center, spacing: 10) {
+			HStack(alignment: .center, spacing: 20) {
+				Button {
+					isDeleteMode.toggle()
+					sceneManager.toolMode = isDeleteMode ? .delete : .add
+					sceneManager.updateAimState()
+				} label: {
+					Image(systemName: isDeleteMode ? "minus" : "plus")
+						.font(.system(size: 20, weight: .semibold))
+						.foregroundStyle(isDeleteMode ? .red : .white)
+						.frame(width: 50, height: 50)
+						.glassEffect(.regular, in: .circle)
+				}
+				.buttonStyle(PressScaleButtonStyle())
+				
 				Spacer()
-				HStack(spacing: 0) {
-					HStack {
-						Picker("Mode", selection: $toolMode) {
-							ForEach(BlockToolMode.allCases) { mode in
-								Text(mode.rawValue).tag(mode)
-							}
-						}
-						.pickerStyle(.segmented)
-						.frame(width: 130)
-						.tint(.white.opacity(0.9))
-						.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8))
-
-						Spacer(minLength: 0)
-					}
-					.frame(maxWidth: .infinity)
-
-					HStack {
-						Spacer(minLength: 0)
-						Button {
-							sceneManager.performPrimaryAction()
-						} label: {
-							cameraButtonFill(color: toolMode == .delete ? .red : .white)
-						}
-						.buttonStyle(PressScaleButtonStyle())
-						.disabled(!sceneManager.canPerformPrimaryAction)
-						.opacity(sceneManager.canPerformPrimaryAction ? 1 : 0.4)
-						Spacer(minLength: 0)
-					}
-					.frame(maxWidth: .infinity)
-
-					HStack {
-						Spacer(minLength: 0)
-					}
-					.frame(maxWidth: .infinity)
+				
+				Button {
+					sceneManager.performPrimaryAction()
+				} label: {
+					shutterButton(color: isDeleteMode ? .red : .white, size: 80)
 				}
-				.padding(.horizontal, 14)
-				.padding(.bottom, 48)
+				.buttonStyle(PressScaleButtonStyle())
+				.disabled(!sceneManager.canPerformPrimaryAction)
+				.opacity(sceneManager.canPerformPrimaryAction ? 1 : 0.4)
+				
+				Spacer()
+
+				lineDrawButton(size: 50)
 			}
+			.padding(.horizontal, 28)
+			.padding(.vertical, 16)
+			.glassEffect(
+				.clear,
+				in: ConcentricRectangle(corners: .concentric(), isUniform: true)
+			)
 		}
 		.onAppear {
 			guard !showARView else { return }
-			sceneManager.toolMode = toolMode
+			sceneManager.toolMode = isDeleteMode ? .delete : .add
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
 				showARView = true
 			}
 		}
-		.onChange(of: toolMode) { _, newMode in
-			sceneManager.toolMode = newMode
-			sceneManager.updateAimState()
-		}
 	}
 
 	@ViewBuilder
-	private func cameraButtonFill(color: Color) -> some View {
+	private func shutterButton(color: Color, size: CGFloat) -> some View {
 		ZStack {
 			Circle()
-				.frame(width: 72, height: 72)
-				.glassEffect(.clear, in: Circle())
+				.frame(width: size, height: size)
+				.glassEffect(.regular, in: .circle)
 			Circle()
 				.fill(color)
-				.frame(width: 58, height: 58)
+				.frame(width: size * 0.8, height: size * 0.8)
 		}
+	}
+	
+	@ViewBuilder
+	private func lineDrawButton(size: CGFloat) -> some View {
+		Image(systemName: "line.diagonal")
+			.font(.system(size: 18, weight: .semibold))
+			.foregroundStyle(isDeleteMode ? .red : .white)
+			.frame(width: size, height: size)
+			.glassEffect(.regular, in: .circle)
+			.scaleEffect(isLinePressing ? 0.9 : 1.0)
+			.opacity(sceneManager.isSessionReady ? 1 : 0.4)
+			.gesture(
+				DragGesture(minimumDistance: 0)
+					.onChanged { _ in
+						if !isLinePressing {
+							isLinePressing = true
+							sceneManager.startLineStroke()
+						}
+						sceneManager.continueLineStroke()
+					}
+					.onEnded { _ in
+						isLinePressing = false
+						sceneManager.endLineStroke()
+					}
+			)
+			.disabled(!sceneManager.isSessionReady)
 	}
 }
 

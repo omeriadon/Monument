@@ -16,18 +16,13 @@ struct ARContainer: UIViewRepresentable {
 		let arView = ARView(frame: .zero)
 		let config = ARWorldTrackingConfiguration()
 		config.planeDetection = .horizontal
-		if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
-			config.sceneReconstruction = .mesh
-		}
 		arView.renderOptions = [.disableMotionBlur, .disableDepthOfField]
 		arView.automaticallyConfigureSession = false
 		arView.session.delegate = context.coordinator
 
 		sceneManager.setARView(arView)
 		sceneManager.markSessionStarting()
-		DispatchQueue.main.async {
-			arView.session.run(config, options: [.resetTracking, .removeExistingAnchors])
-		}
+		arView.session.run(config)
 
 		let displayLink = CADisplayLink(
 			target: context.coordinator,

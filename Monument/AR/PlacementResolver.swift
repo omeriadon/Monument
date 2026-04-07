@@ -19,7 +19,7 @@ final class PlacementResolver {
 
 	func resolveTarget(occupied: Set<GridIndex>) -> PlacementTarget? {
 		guard let arView, let origin = gridOrigin else { return nil }
-		let center = CGPoint(x: arView.bounds.midX, y: arView.bounds.midY)
+		let center = crosshairPoint(in: arView)
 		guard let ray = arView.ray(through: center) else { return nil }
 
 		let localRayOrigin = GridAnchor.worldToLocal(ray.origin, origin: origin)
@@ -51,7 +51,7 @@ final class PlacementResolver {
 
 	func resolveHoveredBlock(occupied: Set<GridIndex>) -> GridIndex? {
 		guard let arView, let origin = gridOrigin else { return nil }
-		let center = CGPoint(x: arView.bounds.midX, y: arView.bounds.midY)
+		let center = crosshairPoint(in: arView)
 		guard let ray = arView.ray(through: center) else { return nil }
 		let localRayOrigin = GridAnchor.worldToLocal(ray.origin, origin: origin)
 		let localRayDirection = simd_normalize(GridAnchor.orientation.inverse.act(ray.direction))
@@ -60,6 +60,18 @@ final class PlacementResolver {
 			localRayDirection: localRayDirection,
 			occupied: occupied
 		)?.index
+	}
+
+	private func crosshairPoint(in arView: ARView) -> CGPoint {
+		let insets = arView.safeAreaInsets
+		let minX = insets.left
+		let maxX = arView.bounds.width - insets.right
+		let minY = insets.top
+		let maxY = arView.bounds.height - insets.bottom
+		return CGPoint(
+			x: (minX + maxX) * 0.5,
+			y: (minY + maxY) * 0.5
+		)
 	}
 
 	private func resolveFloorTarget(localRayOrigin: SIMD3<Float>, localRayDirection: SIMD3<Float>) -> GridIndex? {
@@ -115,7 +127,7 @@ final class PlacementResolver {
 		var tMax = Float.greatestFiniteMagnitude
 		var enterNormal = SIMD3<Float>(repeating: 0)
 
-		for axis in 0..<3 {
+		for axis in 0 ..< 3 {
 			let o = origin[axis]
 			let d = direction[axis]
 			let minV = boxMin[axis]

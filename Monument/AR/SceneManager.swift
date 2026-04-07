@@ -12,18 +12,66 @@ import SwiftUI
 import UIKit
 
 enum BlockToolMode: String, CaseIterable, Identifiable {
-	case add = "Add"
 	case delete = "Delete"
-	var id: Self { self }
+	case add = "Add"
+
+	var id: Self {
+		self
+	}
+
+	var symbol: String {
+		switch self {
+		case .delete:
+			"minus"
+		case .add:
+			"plus"
+		}
+	}
+}
+
+/// Tracks line-draw stroke state for constrained block placement/deletion
+struct LineStroke {
+	var firstIndex: GridIndex?
+	var direction: GridIndex?
+	var placedIndices: [GridIndex] = []
+	
+	mutating func reset() {
+		firstIndex = nil
+		direction = nil
+		placedIndices = []
+	}
+	
+	func canExtend(to index: GridIndex) -> Bool {
+		guard let dir = direction, let last = placedIndices.last else { return true }
+		let delta = GridIndex(x: index.x - last.x, y: index.y - last.y, z: index.z - last.z)
+		let isForward = delta.x == dir.x && delta.y == dir.y && delta.z == dir.z
+		let isBackward = delta.x == -dir.x && delta.y == -dir.y && delta.z == -dir.z
+		return isForward || isBackward
+	}
+	
+	static func calculateDirection(from a: GridIndex, to b: GridIndex) -> GridIndex? {
+		let dx = b.x - a.x
+		let dy = b.y - a.y
+		let dz = b.z - a.z
+		let absDx = abs(dx), absDy = abs(dy), absDz = abs(dz)
+		if absDx >= absDy && absDx >= absDz && dx != 0 {
+			return GridIndex(x: dx > 0 ? 1 : -1, y: 0, z: 0)
+		} else if absDy >= absDx && absDy >= absDz && dy != 0 {
+			return GridIndex(x: 0, y: dy > 0 ? 1 : -1, z: 0)
+		} else if dz != 0 {
+			return GridIndex(x: 0, y: 0, z: dz > 0 ? 1 : -1)
+		}
+		return nil
+	}
 }
 
 @Observable
 final class SceneManager {
 	private weak var arView: ARView?
 	private let placementResolver = PlacementResolver()
-	private let baseBlockColor = UIColor(white: 0.975, alpha: 1.0)
+	private let baseBlockColor = UIColor(white: 0.85, alpha: 1.0)
 	private let selectedBlockColor = UIColor(red: 0.88, green: 0.58, blue: 0.58, alpha: 1.0)
-	private let placementPreviewColor = UIColor(white: 0.985, alpha: 0.6)
+	private let placementPreviewColor = UIColor.white
 
 	private var gridOrigin: SIMD3<Float>?
 	private var trackedPlaneIdentifier: UUID?
@@ -35,6 +83,8 @@ final class SceneManager {
 
 	private var occupiedBlocks: Set<GridIndex> = []
 	private var currentTarget: PlacementTarget?
+	private var lineStroke = LineStroke()
+	
 	var toolMode: BlockToolMode = .add
 	var isSessionReady = false
 	var loadingMessage = "Preparing AR..."
@@ -123,6 +173,74 @@ final class SceneManager {
 			deleteSelectedBlock()
 		}
 	}
+	
+	// MARK: - Line Draw Actions
+	
+	func startLineStroke() {
+		lineStroke.reset()
+	}
+	
+	func continueLineStroke() {
+		switch toolMode {
+		case .add:
+			lineAddBlock()
+		case .delete:
+			lineDeleteBlock()
+		}
+	}
+	
+	func endLineStroke() {
+		lineStroke.reset()
+	}
+	
+	private func lineAddBlock() {
+		guard sceneAnchor != nil else { return }
+		
+		var targetIndex: GridIndex?
+		
+		if let target = currentTarget, !occupiedBlocks.contains(target.index) {
+			if lineStroke.firstIndex == nil {
+				targetIndex = target.index
+			} else if lineStroke.direction == nil {
+				targetIndex = target.index
+			} else if lineStroke.canExtend(to: target.index) {
+				targetIndex = target.index
+			}
+		} else if let dir = lineStroke.direction, let last = lineStroke.placedIndices.last {
+			let nextIndex = GridIndex(x: last.x + dir.x, y: last.y + dir.y, z: last.z + dir.z)
+			if !occupiedBlocks.contains(nextIndex) {
+				targetIndex = nextIndex
+			}
+		}
+		
+		guard let index = targetIndex else { return }
+		
+		occupiedBlocks.insert(index)
+		let cube = CubeFactory.makeCube(color: baseBlockColor)
+		cube.position = GridAnchor.centerLocal(for: index)
+		blocksRoot.addChild(cube)
+		blockEntitiesByIndex[index] = cube
+		
+		if lineStroke.firstIndex == nil {
+			lineStroke.firstIndex = index
+		} else if lineStroke.direction == nil, let first = lineStroke.placedIndices.first {
+			lineStroke.direction = LineStroke.calculateDirection(from: first, to: index)
+		}
+		lineStroke.placedIndices.append(index)
+		
+		updateAimState()
+	}
+	
+	private func lineDeleteBlock() {
+		guard let hoveredBlock = placementResolver.resolveHoveredBlock(occupied: occupiedBlocks) else { return }
+		guard let cube = blockEntitiesByIndex[hoveredBlock] else { return }
+		
+		cube.removeFromParent()
+		blockEntitiesByIndex.removeValue(forKey: hoveredBlock)
+		occupiedBlocks.remove(hoveredBlock)
+		
+		updateAimState()
+	}
 
 	func placeBlockAtCrosshair() {
 		guard sceneAnchor != nil else { return }
@@ -161,6 +279,7 @@ final class SceneManager {
 		placementPreviewEntity = nil
 		isSessionReady = false
 		loadingMessage = "Preparing AR..."
+		lineStroke.reset()
 
 		if let sceneAnchor {
 			sceneAnchor.removeFromParent()

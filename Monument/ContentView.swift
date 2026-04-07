@@ -25,8 +25,10 @@ struct ContentView: View {
 					MainView()
 				} label: {
 					Label("Play Game", systemImage: "play")
-						.padding(10)
-						.glassEffect(.regular)
+						.padding(.horizontal, 16)
+						.padding(.vertical, 10)
+						.background(Color.white.opacity(0.14))
+						.clipShape(Capsule())
 				}
 			}
 			.toolbar {
