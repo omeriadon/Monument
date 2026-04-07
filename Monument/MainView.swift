@@ -193,7 +193,6 @@ private struct ExtendSheetView: View {
 				.padding(10)
 				.glassEffect(.clear, in: .circle)
 
-
 				Spacer()
 
 				Button {
@@ -204,7 +203,6 @@ private struct ExtendSheetView: View {
 				.foregroundStyle(.green)
 				.padding(10)
 				.glassEffect(.clear, in: .circle)
-
 			}
 			GlassEffectContainer(spacing: 10) {
 				HStack {
