@@ -14,19 +14,30 @@ enum CubeFactory {
 		cornerRadius: GridAnchor.cubeSize * 0.08
 	)
 
-	static func makeCube(color: UIColor = UIColor(white: 0.85, alpha: 1)) -> ModelEntity {
+	static func makeCube(color: UIColor = UIColor(white: 0.8, alpha: 1)) -> ModelEntity {
 		let cube = ModelEntity(mesh: cubeMesh, materials: [cubeMaterial(color: color)])
 		cube.generateCollisionShapes(recursive: false)
 		return cube
 	}
 
 	static func makePlacementPreviewCube() -> ModelEntity {
-		let material = SimpleMaterial(color: .white, roughness: 0.1, isMetallic: false)
+		var material = UnlitMaterial(color: .white.withAlphaComponent(0.8))
+		material.blending = .transparent(opacity: 0.8)
 		return ModelEntity(mesh: cubeMesh, materials: [material])
 	}
 
-	private static func cubeMaterial(color: UIColor) -> SimpleMaterial {
-		SimpleMaterial(color: color, roughness: 0.32, isMetallic: false)
+	private static func cubeMaterial(color: UIColor) -> PhysicallyBasedMaterial {
+		var material = PhysicallyBasedMaterial()
+
+		material.baseColor = PhysicallyBasedMaterial.BaseColor(tint: color)
+
+		material.emissiveColor = .init(color: .white.withAlphaComponent(0.5))
+		material.emissiveIntensity = 0.2
+
+		material.roughness = 1.0
+		material.metallic = 0.0
+
+		return material
 	}
 
 	static func applyCubeColor(_ cube: ModelEntity, color: UIColor) {

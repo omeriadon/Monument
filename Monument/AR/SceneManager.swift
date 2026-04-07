@@ -181,7 +181,11 @@ final class SceneManager {
 		selectedFace = SelectedFace(blockIndex: hit.index, direction: hit.normal)
 		return true
 	}
-	
+
+	var canSelectFace: Bool {
+		placementResolver.resolveBlockHitWithNormal(occupied: occupiedBlocks) != nil
+	}
+
 	/// Erases the block at crosshair immediately (for drag-to-erase)
 	func eraseBlockAtCrosshair() {
 		guard let hoveredBlock = placementResolver.resolveHoveredBlock(occupied: occupiedBlocks) else { return }

@@ -17,6 +17,8 @@ struct MainView: View {
 	@State private var extendCount = 1
 	@State private var isErasing = false
 
+	@State private var eraseTimer: Timer?
+
 	@Environment(\.self) private var env
 
 	var body: some View {
@@ -60,13 +62,22 @@ struct MainView: View {
 					sceneManager.toolMode = isDeleteMode ? .delete : .add
 					sceneManager.updateAimState()
 				} label: {
-					Image(systemName: isDeleteMode ? "minus" : "plus")
-						.font(.system(size: 20, weight: .semibold))
-						.foregroundStyle(isDeleteMode ? .red : .white)
-						.frame(width: 50, height: 50)
-						.glassEffect(.regular, in: .circle)
+					ZStack {
+						if isDeleteMode {
+							Image(systemName: "minus")
+								.transition(.blurReplace)
+						} else {
+							Image(systemName: "plus")
+								.transition(.blurReplace)
+						}
+					}
+					.font(.system(size: 20, weight: .semibold))
+					.foregroundStyle(isDeleteMode ? .red : .white)
+					.frame(width: 50, height: 50)
+					.contentShape(Circle())
+					.glassEffect(.regular, in: RoundedRectangle(cornerRadius: max(0, env.deviceCornerRadius - 10)))
+					.animation(.easeInOut, value: isDeleteMode)
 				}
-				.animation(nil, value: isDeleteMode)
 				.buttonStyle(PressScaleButtonStyle())
 
 				Spacer()
@@ -74,7 +85,17 @@ struct MainView: View {
 				Button {
 					sceneManager.performPrimaryAction()
 				} label: {
-					shutterButton(color: isDeleteMode ? .red : .white, size: 80)
+					ZStack {
+						Image(systemName: "dot.scope")
+							.font(.largeTitle)
+							.bold()
+							.frame(width: 80, height: 80)
+							.glassEffect(
+								.regular.tint(isDeleteMode ? .red : .blue),
+								in: .circle
+							)
+					}
+					.animation(.easeInOut, value: isDeleteMode)
 				}
 				.buttonStyle(PressScaleButtonStyle())
 				.disabled(!sceneManager.canPerformPrimaryAction)
@@ -83,49 +104,80 @@ struct MainView: View {
 				Spacer()
 
 				// Extend/Erase Button
-				if isDeleteMode {
-					eraseButton(size: 50)
-				} else {
-					Button {
-						if sceneManager.selectFaceAtCrosshair() {
-							extendCount = 1
-							showExtendSheet = true
-							sceneManager.updateExtendPreview(count: extendCount, delete: false)
-						}
-					} label: {
-						Image(systemName: "arrow.up.left.and.arrow.down.right")
-							.font(.system(size: 18, weight: .semibold))
-							.foregroundStyle(.white)
+				ZStack {
+					if isDeleteMode {
+						Image(systemName: "eraser.fill")
+							.font(.title)
+							.foregroundStyle(.red)
 							.frame(width: 50, height: 50)
+							.contentShape(Circle())
 							.glassEffect(.regular, in: .circle)
-					}
-					.buttonStyle(PressScaleButtonStyle())
-					.disabled(!sceneManager.isSessionReady)
-					.opacity(sceneManager.isSessionReady ? 1 : 0.4)
-					.popover(isPresented: $showExtendSheet) {
-						ExtendSheetView(
-							count: $extendCount,
-							onConfirm: {
-								sceneManager.extendFromSelectedFace(count: extendCount, delete: false)
-								sceneManager.clearSelectedFace()
-								showExtendSheet = false
-							},
-							onCancel: {
-								sceneManager.clearSelectedFace()
-								showExtendSheet = false
+							.scaleEffect(isErasing ? 0.9 : 1.0)
+							.opacity(sceneManager.isSessionReady ? 1 : 0.4)
+							.gesture(
+								DragGesture(minimumDistance: 0)
+									.onChanged { _ in
+										guard !isErasing else { return }
+										isErasing = true
+										sceneManager.eraseBlockAtCrosshair()
+										eraseTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+											sceneManager.eraseBlockAtCrosshair()
+										}
+									}
+									.onEnded { _ in
+										isErasing = false
+										eraseTimer?.invalidate()
+										eraseTimer = nil
+									}
+							)
+							.allowsHitTesting(sceneManager.isSessionReady)
+							.animation(.easeInOut, value: isErasing)
+							.transition(.blurReplace)
+					} else {
+						Button {
+							if sceneManager.selectFaceAtCrosshair() {
+								extendCount = 1
+								showExtendSheet = true
+								sceneManager.updateExtendPreview(count: extendCount, delete: false)
 							}
-						)
-						.presentationDetents([.height(130)])
-						.presentationBackgroundInteraction(.enabled)
-						.interactiveDismissDisabled()
-						.presentationCompactAdaptation(.popover)
+						} label: {
+							Image(systemName: "square.resize.up")
+								.font(.title)
+								.foregroundStyle(.white)
+								.frame(width: 50, height: 50)
+								.contentShape(Circle())
+								.glassEffect(.regular.tint(.blue), in: .circle)
+						}
+						.disabled(!sceneManager.isSessionReady || !sceneManager.canSelectFace)
+						.buttonStyle(PressScaleButtonStyle())
+						.opacity(sceneManager.isSessionReady ? 1 : 0.4)
+						.popover(isPresented: $showExtendSheet) {
+							ExtendSheetView(
+								count: $extendCount,
+								onConfirm: {
+									sceneManager.extendFromSelectedFace(count: extendCount, delete: false)
+									sceneManager.clearSelectedFace()
+									showExtendSheet = false
+								},
+								onCancel: {
+									sceneManager.clearSelectedFace()
+									showExtendSheet = false
+								}
+							)
+							.presentationDetents([.height(130)])
+							.presentationBackgroundInteraction(.enabled)
+							.interactiveDismissDisabled()
+							.presentationCompactAdaptation(.popover)
+						}
+						.transition(.blurReplace)
 					}
 				}
+				.animation(.easeInOut, value: isDeleteMode)
 			}
-			.padding(.horizontal, 28)
-			.padding(.vertical, 16)
+			.padding(15)
+			.padding(.horizontal)
 			.glassEffect(
-				.regular,
+				.clear,
 				in: RoundedRectangle(cornerRadius: max(0, env.deviceCornerRadius - 10))
 			)
 			.padding(10)
@@ -141,38 +193,6 @@ struct MainView: View {
 				showARView = true
 			}
 		}
-	}
-
-	private func shutterButton(color: Color, size: CGFloat) -> some View {
-		ZStack {
-			Circle()
-				.frame(width: size, height: size)
-				.glassEffect(.clear, in: .circle)
-			Circle()
-				.fill(color)
-				.frame(width: size * 0.8, height: size * 0.8)
-		}
-	}
-
-	private func eraseButton(size: CGFloat) -> some View {
-		Image(systemName: "eraser.fill")
-			.font(.system(size: 18, weight: .semibold))
-			.foregroundStyle(.red)
-			.frame(width: size, height: size)
-			.glassEffect(.regular, in: .circle)
-			.scaleEffect(isErasing ? 0.9 : 1.0)
-			.opacity(sceneManager.isSessionReady ? 1 : 0.4)
-			.gesture(
-				DragGesture(minimumDistance: 0)
-					.onChanged { _ in
-						isErasing = true
-						sceneManager.eraseBlockAtCrosshair()
-					}
-					.onEnded { _ in
-						isErasing = false
-					}
-			)
-			.allowsHitTesting(sceneManager.isSessionReady)
 	}
 }
 
