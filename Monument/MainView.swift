@@ -8,6 +8,7 @@
 import ARKit
 import RealityKit
 import SwiftUI
+import UIKit
 
 struct MainView: View {
 	@State private var sceneManager = SceneManager()
@@ -16,6 +17,9 @@ struct MainView: View {
 	@State private var showExtendSheet = false
 	@State private var extendCount = 1
 	@State private var isErasing = false
+	@State private var selectedColor: BlockColor = .white
+	@State private var showColorMenu = false
+	@Namespace private var colorMenuNamespace
 
 	@State private var eraseTimer: Timer?
 
@@ -55,6 +59,24 @@ struct MainView: View {
 		}
 		.scrollDisabled(true)
 		.ignoresSafeArea()
+		.overlay {
+			if showColorMenu {
+				Color.clear
+					.contentShape(Rectangle())
+					.ignoresSafeArea()
+					.onTapGesture {
+						withAnimation(.easeInOut(duration: 0.18)) {
+							showColorMenu = false
+						}
+					}
+			}
+		}
+		.overlay(alignment: .bottomTrailing) {
+			blockColorMenu
+				.padding(.trailing, 20)
+				.padding(.bottom, 20)
+				.zIndex(50)
+		}
 		.safeAreaBar(edge: .bottom, alignment: .center, spacing: 10) {
 			HStack(alignment: .center, spacing: 20) {
 				Button {
@@ -117,7 +139,7 @@ struct MainView: View {
 							.gesture(
 								DragGesture(minimumDistance: 0)
 									.onChanged { _ in
-										guard !isErasing else { return }
+										guard eraseTimer == nil else { return }
 										isErasing = true
 										sceneManager.eraseBlockAtCrosshair()
 										eraseTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
@@ -125,9 +147,7 @@ struct MainView: View {
 										}
 									}
 									.onEnded { _ in
-										isErasing = false
-										eraseTimer?.invalidate()
-										eraseTimer = nil
+										stopEraseTimer()
 									}
 							)
 							.allowsHitTesting(sceneManager.isSessionReady)
@@ -183,16 +203,87 @@ struct MainView: View {
 			.padding(10)
 		}
 		.ignoresSafeArea()
+		.onChange(of: selectedColor) { _, color in
+			sceneManager.setPlacementColor(color.uiColor)
+		}
+		.onChange(of: isDeleteMode) { _, newValue in
+			showColorMenu = false
+			if !newValue {
+				stopEraseTimer()
+			}
+		}
 		.onChange(of: extendCount) { _, newCount in
 			sceneManager.updateExtendPreview(count: newCount, delete: false)
 		}
 		.onAppear {
 			guard !showARView else { return }
+			sceneManager.setPlacementColor(selectedColor.uiColor)
 			sceneManager.toolMode = isDeleteMode ? .delete : .add
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
 				showARView = true
 			}
 		}
+		.onDisappear {
+			showColorMenu = false
+			stopEraseTimer()
+		}
+	}
+
+	private var blockColorMenu: some View {
+		GlassEffectContainer(spacing: 12) {
+			VStack(alignment: .trailing, spacing: 10) {
+				if showColorMenu {
+					LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 10), count: 4), spacing: 10) {
+						ForEach(BlockColor.allCases) { color in
+							Button {
+								selectedColor = color
+								withAnimation(.easeInOut(duration: 0.18)) {
+									showColorMenu = false
+								}
+							} label: {
+								RoundedRectangle(cornerRadius: 14)
+									.fill(color.swiftUIColor)
+									.frame(width: 44, height: 44)
+									.overlay {
+										if selectedColor == color {
+											Image(systemName: "checkmark")
+												.bold()
+												.font(.title2)
+												.foregroundStyle(.white)
+										}
+									}
+							}
+							.buttonStyle(.plain)
+						}
+					}
+					.padding()
+					.fixedSize()
+					.glassEffect(.clear.interactive(), in: RoundedRectangle(cornerRadius: 30))
+					.transition(.blurReplace)
+				}
+
+				Button {
+					withAnimation(.easeInOut(duration: 0.2)) {
+						showColorMenu.toggle()
+					}
+					stopEraseTimer()
+				} label: {
+					Circle()
+						.fill(selectedColor.swiftUIColor)
+						.frame(width: 55, height: 55)
+						.padding(10)
+						.glassEffect(.clear.interactive(), in: Circle())
+				}
+				.buttonStyle(.plain)
+			}
+		}
+		.animation(.easeInOut, value: showColorMenu)
+	}
+
+	private func stopEraseTimer() {
+		isErasing = false
+		eraseTimer?.invalidate()
+		eraseTimer = nil
 	}
 }
 
@@ -296,5 +387,52 @@ extension EnvironmentValues {
 		guard let match = envText.firstMatch(of: pattern),
 		      let value = Float(match.1) else { return 0 }
 		return CGFloat(value)
+	}
+}
+
+enum BlockColor: String, CaseIterable, Identifiable {
+	case white, lightGray, gray, darkGray, black
+	case red, orange, yellow, green, blue, purple, pink
+
+	var id: String {
+		rawValue
+	}
+
+	var name: String {
+		switch self {
+		case .white: "White"
+		case .lightGray: "Light Gray"
+		case .gray: "Gray"
+		case .darkGray: "Dark Gray"
+		case .black: "Black"
+		case .red: "Red"
+		case .orange: "Orange"
+		case .yellow: "Yellow"
+		case .green: "Green"
+		case .blue: "Blue"
+		case .purple: "Purple"
+		case .pink: "Pink"
+		}
+	}
+
+	var uiColor: UIColor {
+		switch self {
+		case .white: UIColor(white: 0.95, alpha: 1)
+		case .lightGray: UIColor(white: 0.75, alpha: 1)
+		case .gray: UIColor(white: 0.5, alpha: 1)
+		case .darkGray: UIColor(white: 0.3, alpha: 1)
+		case .black: UIColor(white: 0.1, alpha: 1)
+		case .red: UIColor(red: 0.9, green: 0.2, blue: 0.2, alpha: 1)
+		case .orange: UIColor(red: 1.0, green: 0.6, blue: 0.2, alpha: 1)
+		case .yellow: UIColor(red: 1.0, green: 0.9, blue: 0.3, alpha: 1)
+		case .green: UIColor(red: 0.3, green: 0.8, blue: 0.4, alpha: 1)
+		case .blue: UIColor(red: 0.3, green: 0.5, blue: 0.9, alpha: 1)
+		case .purple: UIColor(red: 0.6, green: 0.3, blue: 0.8, alpha: 1)
+		case .pink: UIColor(red: 1.0, green: 0.4, blue: 0.6, alpha: 1)
+		}
+	}
+
+	var swiftUIColor: Color {
+		Color(uiColor)
 	}
 }

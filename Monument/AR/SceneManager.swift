@@ -39,7 +39,6 @@ struct SelectedFace {
 final class SceneManager {
 	private weak var arView: ARView?
 	private let placementResolver = PlacementResolver()
-	private let baseBlockColor = UIColor(white: 0.85, alpha: 1.0)
 	private let selectedBlockColor = UIColor(red: 0.88, green: 0.58, blue: 0.58, alpha: 1.0)
 
 	private var gridOrigin: SIMD3<Float>?
@@ -47,6 +46,7 @@ final class SceneManager {
 	private var sceneAnchor: AnchorEntity?
 	private var blocksRoot = Entity()
 	private var blockEntitiesByIndex: [GridIndex: ModelEntity] = [:]
+	private var blockColorsByIndex: [GridIndex: UIColor] = [:]
 	private var selectedBlockIndex: GridIndex?
 	private var placementPreviewEntity: ModelEntity?
 	private var extendPreviewEntities: [ModelEntity] = []
@@ -56,6 +56,7 @@ final class SceneManager {
 	private var selectedFace: SelectedFace?
 	
 	var toolMode: BlockToolMode = .add
+	private var blockColor: UIColor = UIColor(white: 0.95, alpha: 1.0)
 	var isSessionReady = false
 	var loadingMessage = "Preparing AR..."
 	var canPerformPrimaryAction: Bool {
@@ -144,6 +145,10 @@ final class SceneManager {
 		}
 	}
 
+	func setPlacementColor(_ color: UIColor) {
+		blockColor = color
+	}
+
 	func placeBlockAtCrosshair() {
 		guard sceneAnchor != nil else { return }
 		guard toolMode == .add else { return }
@@ -152,10 +157,11 @@ final class SceneManager {
 		guard !occupiedBlocks.contains(target.index) else { return }
 
 		occupiedBlocks.insert(target.index)
-		let cube = CubeFactory.makeCube(color: baseBlockColor)
+		let cube = CubeFactory.makeCube(color: blockColor)
 		cube.position = GridAnchor.centerLocal(for: target.index)
 		blocksRoot.addChild(cube)
 		blockEntitiesByIndex[target.index] = cube
+		blockColorsByIndex[target.index] = blockColor
 		updateAimState()
 	}
 
@@ -165,6 +171,7 @@ final class SceneManager {
 		guard let cube = blockEntitiesByIndex[selectedBlockIndex] else { return }
 		cube.removeFromParent()
 		blockEntitiesByIndex.removeValue(forKey: selectedBlockIndex)
+		blockColorsByIndex.removeValue(forKey: selectedBlockIndex)
 		occupiedBlocks.remove(selectedBlockIndex)
 		self.selectedBlockIndex = nil
 		updateAimState()
@@ -193,6 +200,7 @@ final class SceneManager {
 		
 		cube.removeFromParent()
 		blockEntitiesByIndex.removeValue(forKey: hoveredBlock)
+		blockColorsByIndex.removeValue(forKey: hoveredBlock)
 		occupiedBlocks.remove(hoveredBlock)
 	}
 	
@@ -268,6 +276,7 @@ final class SceneManager {
 				if let cube = blockEntitiesByIndex[current] {
 					cube.removeFromParent()
 					blockEntitiesByIndex.removeValue(forKey: current)
+					blockColorsByIndex.removeValue(forKey: current)
 					occupiedBlocks.remove(current)
 				}
 				current = GridIndex(
@@ -285,10 +294,11 @@ final class SceneManager {
 			for _ in 0..<count {
 				if !occupiedBlocks.contains(current) {
 					occupiedBlocks.insert(current)
-					let cube = CubeFactory.makeCube(color: baseBlockColor)
+					let cube = CubeFactory.makeCube(color: blockColor)
 					cube.position = GridAnchor.centerLocal(for: current)
 					blocksRoot.addChild(cube)
 					blockEntitiesByIndex[current] = cube
+					blockColorsByIndex[current] = blockColor
 				}
 				current = GridIndex(
 					x: current.x + face.direction.x,
@@ -309,6 +319,7 @@ final class SceneManager {
 		gridOrigin = nil
 		occupiedBlocks.removeAll()
 		blockEntitiesByIndex.removeAll()
+		blockColorsByIndex.removeAll()
 		blocksRoot = Entity()
 		placementPreviewEntity = nil
 		isSessionReady = false
@@ -333,7 +344,8 @@ final class SceneManager {
 	private func updateSelectedBlock(_ newSelected: GridIndex?) {
 		if selectedBlockIndex == newSelected { return }
 		if let old = selectedBlockIndex, let cube = blockEntitiesByIndex[old] {
-			CubeFactory.applyCubeColor(cube, color: baseBlockColor)
+			let originalColor = blockColorsByIndex[old] ?? UIColor(white: 0.95, alpha: 1.0)
+			CubeFactory.applyCubeColor(cube, color: originalColor)
 		}
 		selectedBlockIndex = newSelected
 		if let selected = selectedBlockIndex, let cube = blockEntitiesByIndex[selected] {

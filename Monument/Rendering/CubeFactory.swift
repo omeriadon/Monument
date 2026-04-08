@@ -11,7 +11,7 @@ import UIKit
 enum CubeFactory {
 	private static let cubeMesh = MeshResource.generateBox(
 		size: GridAnchor.cubeSize,
-		cornerRadius: GridAnchor.cubeSize * 0.08
+		cornerRadius: GridAnchor.cubeSize * 0.1
 	)
 
 	static func makeCube(color: UIColor = UIColor(white: 0.8, alpha: 1)) -> ModelEntity {

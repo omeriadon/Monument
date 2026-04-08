@@ -6,6 +6,7 @@
 //
 
 import ARKit
+import Foundation
 import RealityKit
 import SwiftUI
 
@@ -16,6 +17,23 @@ struct ARContainer: UIViewRepresentable {
 		let arView = ARView(frame: .zero)
 		let config = ARWorldTrackingConfiguration()
 		config.planeDetection = .horizontal
+
+		// Enable LiDAR-powered reconstruction/depth when the device supports it.
+		if #available(iOS 13.4, *) {
+			if ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification) {
+				config.sceneReconstruction = .meshWithClassification
+			} else if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+				config.sceneReconstruction = .mesh
+			}
+		}
+		if #available(iOS 14.0, *) {
+			if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
+				config.frameSemantics.insert(.smoothedSceneDepth)
+			} else if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+				config.frameSemantics.insert(.sceneDepth)
+			}
+		}
+
 		arView.renderOptions = [.disableMotionBlur, .disableDepthOfField]
 		arView.automaticallyConfigureSession = false
 		arView.session.delegate = context.coordinator
@@ -69,19 +87,36 @@ struct ARContainer: UIViewRepresentable {
 		}
 
 		func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
-			for plane in anchors.compactMap({ $0 as? ARPlaneAnchor }) {
-				sceneManager.updatePlane(plane)
+			let planes = anchors.compactMap { $0 as? ARPlaneAnchor }
+			runOnMain {
+				for plane in planes {
+					self.sceneManager.updatePlane(plane)
+				}
 			}
 		}
 
 		func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
-			for plane in anchors.compactMap({ $0 as? ARPlaneAnchor }) {
-				sceneManager.updatePlane(plane)
+			let planes = anchors.compactMap { $0 as? ARPlaneAnchor }
+			runOnMain {
+				for plane in planes {
+					self.sceneManager.updatePlane(plane)
+				}
 			}
 		}
 
 		func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
-			sceneManager.updateTrackingState(camera.trackingState)
+			let trackingState = camera.trackingState
+			runOnMain {
+				self.sceneManager.updateTrackingState(trackingState)
+			}
+		}
+
+		private func runOnMain(_ work: @escaping () -> Void) {
+			if Thread.isMainThread {
+				work()
+			} else {
+				DispatchQueue.main.async(execute: work)
+			}
 		}
 	}
 }
