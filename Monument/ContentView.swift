@@ -8,21 +8,23 @@
 import SwiftUI
 
 struct ContentView: View {
+	@State private var isPresentingGame = false
+
 	var body: some View {
 		NavigationStack {
 			ZStack {
 				LinearGradient(
 					colors: [
 						Color.black,
-						Color(red: 0.08, green: 0.08, blue: 0.1)
+						Color(red: 0.08, green: 0.08, blue: 0.1),
 					],
 					startPoint: .top,
 					endPoint: .bottom
 				)
 				.ignoresSafeArea()
 
-				NavigationLink {
-					MainView()
+				Button {
+					isPresentingGame = true
 				} label: {
 					Label("Play Game", systemImage: "play")
 						.padding(.horizontal, 16)
@@ -30,6 +32,7 @@ struct ContentView: View {
 						.background(Color.white.opacity(0.14))
 						.clipShape(Capsule())
 				}
+				.buttonStyle(.plain)
 			}
 			.toolbar {
 				ToolbarItem(placement: .title) {
@@ -38,6 +41,12 @@ struct ContentView: View {
 						.font(.largeTitle)
 				}
 			}
+		}
+		.fullScreenCover(isPresented: $isPresentingGame) {
+			MainView {
+				isPresentingGame = false
+			}
+			.interactiveDismissDisabled()
 		}
 	}
 }

@@ -14,33 +14,47 @@ enum CubeFactory {
 		cornerRadius: GridAnchor.cubeSize * 0.1
 	)
 
-	static func makeCube(color: UIColor = UIColor(white: 0.8, alpha: 1)) -> ModelEntity {
-		let cube = ModelEntity(mesh: cubeMesh, materials: [cubeMaterial(color: color)])
+	static func makeCube(style: BlockStyle) -> ModelEntity {
+		let cube = ModelEntity(mesh: cubeMesh, materials: [cubeMaterial(style: style, isSelected: false)])
 		cube.generateCollisionShapes(recursive: false)
 		return cube
 	}
 
-	static func makePlacementPreviewCube() -> ModelEntity {
-		var material = UnlitMaterial(color: .white.withAlphaComponent(0.8))
-		material.blending = .transparent(opacity: 0.8)
+	static func makePlacementPreviewCube(style: BlockStyle) -> ModelEntity {
+		let material = previewMaterial(style: style)
 		return ModelEntity(mesh: cubeMesh, materials: [material])
 	}
 
-	private static func cubeMaterial(color: UIColor) -> PhysicallyBasedMaterial {
+	static func applyCubeStyle(_ cube: ModelEntity, style: BlockStyle, isSelected: Bool) {
+		cube.model?.materials = [cubeMaterial(style: style, isSelected: isSelected)]
+	}
+
+	static func applyPlacementPreviewStyle(_ cube: ModelEntity, style: BlockStyle) {
+		cube.model?.materials = [previewMaterial(style: style)]
+	}
+
+	private static func cubeMaterial(style: BlockStyle, isSelected: Bool) -> PhysicallyBasedMaterial {
 		var material = PhysicallyBasedMaterial()
+		let baseColor = isSelected ? style.color.selectionUIColor : style.color.uiColor
 
-		material.baseColor = PhysicallyBasedMaterial.BaseColor(tint: color)
-
-		material.emissiveColor = .init(color: .white.withAlphaComponent(0.5))
-		material.emissiveIntensity = 0.2
-
-		material.roughness = 1.0
-		material.metallic = 0.0
+		material.baseColor = .init(tint: baseColor)
+		material.roughness = style.finish == .metallic ? 0.18 : 0.72
+		material.metallic = style.finish == .metallic ? 0.92 : 0.06
+		material.emissiveColor = .init(color: isSelected ? baseColor.withAlphaComponent(0.18) : .clear)
+		material.emissiveIntensity = isSelected ? 0.28 : 0
 
 		return material
 	}
 
-	static func applyCubeColor(_ cube: ModelEntity, color: UIColor) {
-		cube.model?.materials = [cubeMaterial(color: color)]
+	private static func previewMaterial(style: BlockStyle) -> PhysicallyBasedMaterial {
+		var material = PhysicallyBasedMaterial()
+		let tint = style.color.uiColor.withAlphaComponent(0.55)
+		material.baseColor = .init(tint: tint)
+		material.roughness = style.finish == .metallic ? 0.22 : 0.78
+		material.metallic = style.finish == .metallic ? 0.75 : 0.0
+		material.blending = .transparent(opacity: 0.45)
+		material.emissiveColor = .init(color: tint)
+		material.emissiveIntensity = 0.06
+		return material
 	}
 }

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		2A67F6232F84BC1400F6413E /* ARKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A67F6222F84BC1400F6413E /* ARKit.framework */; };
+		2AE1ACA82F8762970027A8D9 /* NotchMyProblem in Frameworks */ = {isa = PBXBuildFile; productRef = 2AE1ACA72F8762970027A8D9 /* NotchMyProblem */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +30,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2A67F6232F84BC1400F6413E /* ARKit.framework in Frameworks */,
+				2AE1ACA82F8762970027A8D9 /* NotchMyProblem in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -80,6 +82,7 @@
 			);
 			name = Monument;
 			packageProductDependencies = (
+				2AE1ACA72F8762970027A8D9 /* NotchMyProblem */,
 			);
 			productName = Monument;
 			productReference = 2A67F6092F848A5900F6413E /* Monument.app */;
@@ -110,6 +113,7 @@
 			mainGroup = 2A67F6002F848A5900F6413E;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				2AE1ACA62F8762970027A8D9 /* XCRemoteSwiftPackageReference "NotchMyProblem" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 2A67F60A2F848A5900F6413E /* Products */;
@@ -274,6 +278,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Monument;
+				INFOPLIST_KEY_GCSupportsGameMode = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Monument requires camera access to play the game.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -310,6 +315,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Monument;
+				INFOPLIST_KEY_GCSupportsGameMode = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Monument requires camera access to play the game.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -357,6 +363,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		2AE1ACA62F8762970027A8D9 /* XCRemoteSwiftPackageReference "NotchMyProblem" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Aeastr/NotchMyProblem";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.0.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2AE1ACA72F8762970027A8D9 /* NotchMyProblem */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2AE1ACA62F8762970027A8D9 /* XCRemoteSwiftPackageReference "NotchMyProblem" */;
+			productName = NotchMyProblem;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 2A67F6012F848A5900F6413E /* Project object */;
 }
